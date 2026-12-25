@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.gassanhirra.depthlauncher"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Weather (Open-Meteo), settings sync with the other TVs, and the phone remote page on the home network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- "My photos" wallpapers (Pictures, Download, DCIM, USB). Asked on the TV only if you pick them. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- The sleep timer, to the minute. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Paused videos keep the TV awake: a screen wake lock, and usage access (granted over ADB)
+         to tell a streaming app's player screen from its menus. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- Only to set the TV's "turn off when inactive" timer (ScreenOff). Granted by you over ADB. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- Settings › System › Updates: installs a new version after you confirm it. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <!-- Screensaver button: TV Settings' "go to screensaver" action. -->
+        <package android:name="com.android.tv.settings" />
+        <!-- Links sent from the phone remote. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="DepthLauncher"
+        android:icon="@drawable/ic_app"
+        android:banner="@drawable/banner"
+        android:allowBackup="false"
+        android:theme="@style/Home">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:clearTaskOnLaunch="true"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustNothing"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode|density" />
+
+        <!-- Only used so the home screen may read media sessions for the "Now playing" card. -->
+        <service
+            android:name=".MediaListener"
+            android:label="DepthLauncher: now playing"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Optional one-press "Force stop"; off until you turn it on in the TV's Accessibility settings. -->
+        <service
+            android:name=".ForceStop"
+            android:label="DepthLauncher: Force stop"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/force_stop" />
+        </service>
+
+        <!-- Presses buttons for the phone remote; off until you turn it on in the TV's Accessibility settings. -->
+        <service
+            android:name=".TvKeys"
+            android:label="DepthLauncher: phone remote"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/phone_remote" />
+        </service>
+
+        <!-- Sleep timer: alarm target, and a device admin limited to "lock screen" (TV standby). -->
+        <receiver android:name=".SleepTimer$Fire" android:exported="false" />
+        <receiver
+            android:name=".SleepTimer$Admin"
+            android:label="DepthLauncher sleep timer"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".Updates$Result" android:exported="false" />
+        <!-- Finds the subject of a wallpaper for the depth clock; apart from Home, see DepthService. -->
+        <service android:name=".DepthService" android:exported="false" android:process=":depth" />
+    </application>
+</manifest>

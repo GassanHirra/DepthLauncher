@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#121317">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>TV remote</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#121317;color:#f1f1f4;font:16px system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tab{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 22px}
+#remote{justify-content:space-evenly}
+nav{display:flex;border-top:1px solid #24262d;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;height:52px;background:none;color:#a4a7b3;font-weight:600;border-radius:0}
+nav button[aria-current=page]{color:#fff;box-shadow:inset 0 2px #6f91ff}
+#now{width:100%;max-width:340px;background:#1c1e24;border-radius:18px;padding:12px 14px 10px;flex:none}
+#now b,#now span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now b{font-size:15px;font-weight:600}#now .sub{font-size:13px;color:#a4a7b3;margin-top:2px}
+.seek{display:flex;align-items:center;gap:8px;margin-top:4px}
+.seek button{width:44px;height:44px;border-radius:50%;background:none;font-size:13px;font-weight:600;flex:none}
+.seek div{flex:1;min-width:0}
+input[type=range]{display:block;width:100%;height:28px;margin:0;padding:0;border:0;background:none;accent-color:#6f91ff;touch-action:none}
+.times{display:flex;justify-content:space-between;font-size:12px;color:#a4a7b3;font-variant-numeric:tabular-nums}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:460px}
+#grid button{display:block;background:none;touch-action:pan-y;padding:0;text-align:center;font-size:13px;color:#c9cbd4}
+#grid img{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#24262d;margin-bottom:7px;pointer-events:none}
+#grid button:active img{filter:brightness(1.3)}
+.playing #pad{width:min(62vw,33dvh,320px)!important}.playing #top{margin-bottom:-44px} /* power and mute sit in the corners beside the ring */
+@media(max-height:700px){.round{width:54px!important;height:54px!important}.vol button{height:54px!important}.tab{gap:9px;padding-top:10px;padding-bottom:8px}.playing #pad{width:min(60vw,28dvh)!important}}
+button{font:inherit;color:inherit;border:0;background:#24262d;cursor:pointer;display:grid;place-items:center;touch-action:none;transition:background .12s,transform .12s}
+button.on{background:#3d6bff;transform:scale(.96)}
+button:focus-visible,input:focus-visible{outline:2px solid #8fabff;outline-offset:3px}
+svg{width:26px;height:26px;fill:currentColor;pointer-events:none}
+.row{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:340px}
+.round{width:64px;height:64px;border-radius:50%}
+#power{color:#ff7d72}#power.on{color:#fff;background:#d6453a}
+#pad{position:relative;width:min(76vw,42dvh,320px);aspect-ratio:1;border-radius:50%;background:#1c1e24;overflow:hidden;flex:none}
+#pad button{position:absolute;background:none}
+#pad button.on{background:#ffffff1f;transform:none}
+#pad .u{left:25%;top:0;width:50%;height:31%}#pad .d{left:25%;bottom:0;width:50%;height:31%}
+#pad .l{left:0;top:25%;width:31%;height:50%}#pad .r{right:0;top:25%;width:31%;height:50%}
+#pad .ok{left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:#2f323b;font-weight:600;font-size:19px}
+#pad .ok.on{background:#3d6bff}
+.vol{display:flex;width:100%;border-radius:32px;overflow:hidden;background:#24262d}
+.vol button{flex:1;height:64px}
+form{display:flex;gap:10px;width:100%;max-width:340px}
+input{flex:1;min-width:0;height:50px;border-radius:25px;border:1px solid #3a3d47;background:#1c1e24;color:inherit;font-size:16px;padding:0 18px;user-select:text;-webkit-user-select:text;touch-action:auto}
+form button{height:50px;border-radius:25px;padding:0 20px;font-weight:600}
+#msg{min-height:20px;align-self:center;padding:0 16px 6px;font-size:14px;color:#ffb3ab;text-align:center;max-width:340px;margin:0}
+#setup{display:none;flex-direction:column;gap:18px;align-items:center;max-width:340px;text-align:center}
+#setup h1{font-size:24px;font-weight:600;margin:0}#setup p{margin:0;color:#b8bac4;line-height:1.45}
+#setup .go{height:52px;border-radius:26px;padding:0 28px;font-weight:600;background:#3d6bff}
+body.setup{justify-content:center;align-items:center;padding:22px}body.setup>:not(#setup):not(#msg){display:none}body.setup #setup{display:flex}
+</style>
+</head>
+<body>
+<section id="setup">
+  <h1>Turn on the remote</h1>
+  <p>You only do this once, with the TV's own remote. In Accessibility on the TV, choose <b>DepthLauncher: phone remote</b> and turn it on.</p>
+  <button class="go" id="ask">Open it on the TV</button>
+  <p id="wait">This page changes by itself when it's on.</p>
+</section>
+<main class="tab" id="remote">
+<div id="now" hidden>
+  <b id="ntitle"></b><span class="sub" id="nsub"></span>
+  <div class="seek" id="nseek">
+    <button data-s="-10000" aria-label="Back 10 seconds">−10</button>
+    <div><input type="range" id="bar" min="0" max="1000" value="0" aria-label="Position"><div class="times"><span id="at"></span><span id="len"></span></div></div>
+    <button data-s="+30000" aria-label="Forward 30 seconds">+30</button>
+  </div>
+</div>
+<div class="row" id="top">
+  <button class="round" id="power" data-k="26" aria-label="Power"><svg viewBox="0 0 24 24"><path d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.4-5.4L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 1 0 14.83-6.83z"/></svg></button>
+  <button class="round" data-k="164" aria-label="Mute"><svg viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.4V12zm2.5 0c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 14 3.2v2.1c2.9.9 5 3.5 5 6.7zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.2c-.7.5-1.5.9-2.3 1.2v2c1.4-.3 2.6-.9 3.7-1.8l2 2 1.3-1.2L4.3 3zM12 4 9.9 6.1 12 8.2V4z"/></svg></button>
+</div>
+<div id="pad">
+  <button class="u" data-k="19" data-r aria-label="Up"><svg viewBox="0 0 24 24"><path d="m7.4 15.4 4.6-4.6 4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
+  <button class="l" data-k="21" data-r aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>
+  <button class="ok" data-k="23" data-h>OK</button>
+  <button class="r" data-k="22" data-r aria-label="Right"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button>
+  <button class="d" data-k="20" data-r aria-label="Down"><svg viewBox="0 0 24 24"><path d="M16.6 8.6 12 13.2 7.4 8.6 6 10l6 6 6-6z"/></svg></button>
+</div>
+<div class="row">
+  <button class="round" data-k="4" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+  <button class="round" data-k="3" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></button>
+  <button class="round" data-k="85" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 5v14l9-7zm11 0h3v14h-3zm5 0h3v14h-3z"/></svg></button>
+</div>
+<div class="row">
+  <div class="vol">
+    <button data-k="25" data-r aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button>
+    <button data-k="24" data-r aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg></button>
+  </div>
+</div>
+<form id="typeform"><input id="text" aria-label="Text to type on the TV, or a link" placeholder="Type, or paste a link" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button>Send</button></form>
+</main>
+<section class="tab" id="apps" hidden><div id="grid"></div></section>
+<p id="msg" role="status"></p>
+<nav><button data-t="remote" aria-current="page">Remote</button><button data-t="apps">Apps</button></nav>
+<script>
+const $=i=>document.getElementById(i),base=location.pathname.replace(/\/+$/,'');
+let queue=Promise.resolve(),waiting=0;
+function say(t){$('msg').textContent=t||''}
+function setup(on){document.body.classList.toggle('setup',on)}
+async function ask(action,body){
+  let r;
+  try{r=await fetch(base+'/'+action,{method:'POST',body:body||''})}
+  catch(e){return {error:"Can't reach the TV. Is it on, and is this phone on the same Wi-Fi?"}}
+  if(!r.ok)return {error:'This link is out of date. Scan the QR code on the TV again.'};
+  return r.json();
+}
+const post=async(a,b)=>(await ask(a,b)).error;
+function done(e){if(e==='setup'){setup(true);say('')}else say(e);return e}
+// Presses go out one after another, so they arrive in order.
+function key(k,must){
+  if(waiting>3&&!must)return;
+  waiting++;
+  queue=queue.then(()=>post('key',k)).then(done).finally(()=>waiting--);
+}
+document.querySelectorAll('[data-k]').forEach(b=>{
+  const k=b.dataset.k,rep='r' in b.dataset,hold='h' in b.dataset;
+  let t=0,held=false,down=false;
+  const start=()=>{
+    if(down)return;down=true;held=false;b.classList.add('on');
+    if(navigator.vibrate)navigator.vibrate(12);
+    if(hold)t=setTimeout(()=>{held=true;key('hold',true)},420);
+    else{key(k);if(rep)t=setTimeout(function again(){key(k);t=setTimeout(again,130)},420)}
+  };
+  const end=ok=>{
+    if(!down)return;down=false;clearTimeout(t);b.classList.remove('on');
+    if(hold&&!held&&ok)key(k,true)
+  };
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);start()});
+  b.addEventListener('pointerup',()=>end(true));
+  b.addEventListener('pointercancel',()=>end(false));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+  b.addEventListener('click',e=>{if(e.detail===0){key(k)}}); // keyboards and screen readers
+});
+$('typeform').onsubmit=async e=>{
+  e.preventDefault();
+  const v=$('text').value;if(!v)return;
+  if(!done(await post(/^https?:\/\/\S+$/i.test(v.trim())?'link':'type',v)))$('text').value='';
+};
+$('ask').onclick=async()=>say(await post('setup'));
+async function hello(){
+  const e=await post('hello');done(e);if(!e)setup(false);
+}
+// Tabs
+function tab(t){
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  $('remote').hidden=t!=='remote';$('apps').hidden=t!=='apps';say('');
+  if(t==='apps')loadApps();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+let shown='';
+async function loadApps(){
+  const r=await ask('apps');if(r.error||!r.apps)return say(r.error);
+  const s=JSON.stringify(r.apps);if(s===shown)return;shown=s;
+  $('grid').replaceChildren(...r.apps.map(a=>{
+    const b=document.createElement('button'),i=new Image();
+    i.src=base+'/icon/'+encodeURIComponent(a.id);i.alt='';
+    b.append(i,(a.locked?'🔒 ':'')+a.name);
+    b.onclick=async()=>{if(navigator.vibrate)navigator.vibrate(12);const e=await post('open',a.id);if(e)say(e);else tab('remote')};
+    return b;
+  }));
+}
+// Now playing: asked every 2 seconds, counted on in between.
+let np=null,npAt=0,drag=false;
+const clock=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+function draw(){
+  const on=!!(np&&np.title);$('now').hidden=!on;document.body.classList.toggle('playing',on);
+  if(!on)return;
+  $('ntitle').textContent=np.title;$('nsub').textContent=[np.playing?'':'Paused',np.sub!==np.app?np.sub:'',np.title!==np.app?np.app:''].filter(Boolean).join(' · ')||'Playing';
+  const bar=np.seek&&np.length>0;$('nseek').hidden=!bar;if(!bar)return;
+  const pos=drag?$('bar').value/1000*np.length:Math.min(np.length,np.pos+(np.playing?Date.now()-npAt:0));
+  if(!drag)$('bar').value=pos/np.length*1000;
+  $('at').textContent=clock(pos);$('len').textContent=clock(np.length);
+}
+async function now(){
+  if(document.hidden||$('remote').hidden||document.body.classList.contains('setup'))return;
+  const r=await ask('now');if(r.error)np=null;else{np=r;npAt=Date.now()}draw();
+}
+async function seek(v){done(await post('seek',v));setTimeout(now,350)}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>seek(b.dataset.s));
+$('bar').oninput=()=>{drag=true;draw()};
+$('bar').onchange=async()=>{const v=Math.round($('bar').value/1000*np.length);np.pos=v;npAt=Date.now();drag=false;await seek(String(v))};
+setInterval(now,2000);setInterval(()=>{if(np&&!document.hidden)draw()},500);
+hello().then(now);
+setInterval(()=>{if(!document.hidden&&document.body.classList.contains('setup'))hello()},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){hello();now()}});
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Build options. Everything else is set on the TV, in DepthLauncher's own settings. -->
+<resources>
+    <!-- Where "Check for updates" looks for releases: owner/name on GitHub. Change it in a fork. -->
+    <string name="github_repo" translatable="false">GassanHirra/DepthLauncher</string>
+    <string name="github_api" translatable="false">https://api.github.com</string>
+
+    <!-- Tiles per row in the list of all apps. -->
+    <integer name="columns">5</integer>
+</resources>
