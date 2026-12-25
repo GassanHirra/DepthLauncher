@@ -6,6 +6,11 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.media.tv.TvContract;
 import android.net.Uri;
 import android.util.LruCache;
@@ -226,9 +231,32 @@ final class KeepWatching {
             o = new BitmapFactory.Options();
             o.inSampleSize = n;
             b = BitmapFactory.decodeByteArray(d, 0, d.length, o);
-            if (b != null) PICS.put(art, b);
+            if (b == null) return null;
+            if (b.getWidth() <= b.getHeight() * 1.2f) b = widen(b);
+            PICS.put(art, b);
             return b;
         } catch (Exception | OutOfMemoryError e) { return null; }
+    }
+
+    /** A tall poster, whole, on a tile-shaped picture whose sides are a dim, blurred copy of it. */
+    private static Bitmap widen(Bitmap b) {
+        int w = WIDE, h = WIDE * 9 / 16;
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        // Blur by shrinking it to a few pixels in steps, then enlarging it in steps.
+        Bitmap s = Bitmap.createBitmap(w / 2, h / 2, Bitmap.Config.ARGB_8888);
+        float k = Math.max(s.getWidth() / (float) b.getWidth(), s.getHeight() / (float) b.getHeight());
+        Matrix m = new Matrix();
+        m.setScale(k, k);
+        m.postTranslate((s.getWidth() - b.getWidth() * k) / 2, (s.getHeight() - b.getHeight() * k) / 2);
+        new Canvas(s).drawBitmap(b, m, p);
+        for (int x : new int[]{120, 60, 30, 16, 32, 64, 128}) s = Bitmap.createScaledBitmap(s, x, x * 9 / 16, true);
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawBitmap(s, null, new Rect(0, 0, w, h), p);
+        c.drawColor(0x66000000);
+        float pw = b.getWidth() * h / (float) b.getHeight();
+        c.drawBitmap(b, null, new RectF((w - pw) / 2, 0, (w + pw) / 2, h), p);
+        return out;
     }
 
     private static byte[] fetch(String url) throws IOException {

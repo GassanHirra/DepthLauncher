@@ -1100,7 +1100,7 @@ public class MainActivity extends Activity {
 
     private static void setShowPicture(ImageView img, Bitmap b) {
         img.setPadding(0, 0, 0, 0);
-        img.setScaleType(b.getWidth() > b.getHeight() * 1.2f ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER); // tall posters stay whole
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setImageBitmap(b);
     }
 
@@ -1362,12 +1362,19 @@ public class MainActivity extends Activity {
             card.addView(from, lp(dp(22), dp(22), Gravity.TOP | Gravity.START, dp(7), dp(7), 0, 0));
             if (app.show.progress >= 0.01f) {
                 LinearLayout line = new LinearLayout(this);
-                line.setBackgroundColor(0x80000000);
+                GradientDrawable track = new GradientDrawable(), bar = new GradientDrawable();
+                track.setCornerRadius(dp(2));
+                track.setColor(0x99000000);
+                track.setStroke(1, 0x40FFFFFF);
+                bar.setCornerRadius(dp(2));
+                bar.setColor(Color.WHITE);
+                line.setBackground(track);
                 View done = new View(this);
-                done.setBackgroundColor(0xFFFFFFFF);
-                line.addView(done, new LinearLayout.LayoutParams(0, -1, app.show.progress));
-                line.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - app.show.progress));
-                card.addView(line, lp(-1, dp(4), Gravity.BOTTOM, 0, 0, 0, 0));
+                done.setBackground(bar);
+                float part = Math.max(0.04f, app.show.progress); // a little is still visible
+                line.addView(done, new LinearLayout.LayoutParams(0, -1, part));
+                line.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - part));
+                card.addView(line, lp(-1, dp(4), Gravity.BOTTOM, dp(10), 0, dp(10), dp(8))); // clear of the round corners
             }
         }
 
