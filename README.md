@@ -13,6 +13,8 @@ The TV works out the depth effect itself, once per photo. No photo leaves the TV
 **Home**
 - Centred clock with the depth effect, and a soft light around it while a new photo is analysed (six styles)
 - Dock with the apps you choose, a recent row, folders and hidden apps
+- A Continue watching row with the shows your video apps share
+- Give any app your own name and picture, or uninstall it, by holding OK
 - Three layouts, tile styles, focus colours, light and dark themes
 - After a while everything fades and leaves only the photo and the clock
 
@@ -23,6 +25,7 @@ The TV works out the depth effect itself, once per photo. No photo leaves the TV
 **Everyday**
 - Your phone as a remote: scan the QR code, nothing to install on the phone
 - Weather, now playing, inputs with your own names, PIN lock for apps
+- Press Back twice for the screensaver, and open an app when the TV starts
 - Sleep timer, automatic screen off, and paused videos keep the TV awake
 - Encrypted settings sync between TVs, using a code you enter on each one
 - Checks for updates from Settings
@@ -61,6 +64,7 @@ DepthLauncher works without these. Each one adds a feature:
 |---|---|
 | Phone remote | Accessibility › DepthLauncher: phone remote |
 | One-press Force stop | Accessibility › DepthLauncher: Force stop |
+| Continue watching | TV listings: asked on the TV when you turn it on |
 | Now playing, paused videos keep the TV awake | Notification access |
 | Sleep timer | Device admin, limited to turning the screen off |
 | Install updates | Install unknown apps › DepthLauncher |

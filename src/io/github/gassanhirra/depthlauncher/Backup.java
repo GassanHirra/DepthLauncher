@@ -27,7 +27,7 @@ final class Backup {
 
     /** Caches and per-session state that shouldn't travel with a backup. */
     private static boolean skip(String key) {
-        return key.equals("rev") || key.equals("wallIndex") || key.equals("watched") || key.equals("recent")
+        return key.equals("rev") || key.equals("wallIndex") || key.equals("watched") || key.equals("recent") || key.equals("bootSeen")
                 || key.equals("sleepAt") || key.equals("wxTemp") || key.equals("wxCode")
                 || key.equals("wxTime") || key.equals("wxTempUnit") || key.equals("wxDaily");
     }

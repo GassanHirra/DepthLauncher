@@ -61,8 +61,8 @@ public class SettingsActivity extends Activity {
     private static final Category[] CATS = {
             new Category("Appearance", "Appearance", "Layout, theme, tiles and motion", R.drawable.ic_pill_customize, true,
                     "Layout", "Style", "Buttons", "Motion"),
-            new Category("Apps", "Apps", "Dock, recent row and hidden apps", R.drawable.ic_set_apps, true,
-                    "Dock", "Force stop", "Recent row", "Folders", "Hidden apps"),
+            new Category("Apps", "Apps", "Dock, continue watching and hidden apps", R.drawable.ic_set_apps, true,
+                    "Dock", "Continue watching", "Recent row", "When the TV starts", "Force stop", "Folders", "Hidden apps"),
             new Category("Wallpaper", "Wallpaper", "Photos and paintings behind the home screen", R.drawable.ic_set_wallpaper, true,
                     "Wallpaper"),
             new Category("Clock & weather", "Clock & weather", "Greeting, time and forecast", R.drawable.ic_set_clock, true,
@@ -399,6 +399,8 @@ public class SettingsActivity extends Activity {
                     for (int k = 0; k < idleKeys.length; k++) if (idleKeys[k] == cur) n = (k + 1) % idleKeys.length;
                     Prefs.put(this, "idleSaver", idleKeys[n]);
                 });
+        boolean twice = Prefs.bool(this, "backTwice", true);
+        row("Press Back twice for the screensaver", twice ? "On, from the dock" : "Off", () -> Prefs.put(this, "backTwice", !twice));
         boolean pa = Prefs.bool(this, "pauseAwake", true);
         int paMax = Prefs.integer(this, "pauseAwakeMax", 0);
         int[] paKeys = {0, 30, 60, 120, 240};
@@ -443,6 +445,44 @@ public class SettingsActivity extends Activity {
                     try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
                     catch (RuntimeException e) { toast("Open the TV's Settings › Accessibility"); }
                 });
+
+        section("Continue watching");
+        boolean cwOk = KeepWatching.allowed(this), cw = KeepWatching.enabled(this);
+        row("Show Continue watching", !cw ? "Off" : cwOk ? "On" : "Needs permission: press OK, then choose Allow", () -> {
+            if (cw && !cwOk) { requestPermissions(new String[]{KeepWatching.PERMISSION}, 2); return; }
+            Prefs.put(this, "cwRow", !cw);
+        });
+        if (cw && cwOk && shown) {
+            List<KeepWatching.Source> lists = KeepWatching.sources(this);
+            List<String> out = KeepWatching.leftOut(this);
+            List<String> gone = new ArrayList<>(out); // left-out apps that share no list of their own
+            for (KeepWatching.Source s : lists) {
+                boolean left = s.pkg != null && out.contains(s.pkg);
+                row(s.pkg == null ? "Watch Next" : Tiles.name(this, s.pkg) + ": " + s.name,
+                        left || !s.on ? "Not shown" : s.pkg == null ? "Shown  ·  what apps add to Android's own list" : "Shown", () -> {
+                    if (left) KeepWatching.leaveOut(this, s.pkg, false);
+                    KeepWatching.choose(this, s.key, left || !s.on);
+                });
+                gone.remove(s.pkg);
+            }
+            for (String pkg : gone) row(Tiles.name(this, pkg), "Left out. Press OK to show it again", () -> KeepWatching.leaveOut(this, pkg, false));
+            info("Apps decide what they share. Shows of hidden and PIN-locked apps are left out.");
+        }
+
+        section("When the TV starts");
+        String first = Prefs.str(this, "startApp", "");
+        row("Open an app", first.isEmpty() ? "Off: show the home screen" : Tiles.name(this, first), () -> {
+            java.util.Map<String, String> apps = Tiles.apps(this);
+            List<String> keys = new ArrayList<>(apps.keySet()), names = new ArrayList<>(apps.values());
+            keys.add(0, "");
+            names.add(0, "Off");
+            choose("Open when the TV starts", keys.toArray(new String[0]), names.toArray(new String[0]), first, v -> { Prefs.put(this, "startApp", v); render(); });
+        });
+        if (!first.isEmpty()) {
+            boolean wake = Prefs.bool(this, "startWake", false);
+            row("Also when it wakes up", wake ? "On, if the home screen is showing" : "Off: only after a restart", () -> Prefs.put(this, "startWake", !wake));
+            info("Press any button within a second to stay on the home screen.");
+        }
 
         section("Recent row");
         row("Show Recent row", onOff(Prefs.bool(this, "recentRow", true)),
@@ -585,12 +625,8 @@ public class SettingsActivity extends Activity {
                     else checkPin("Current PIN", this::newPin);
                 });
         java.util.Set<String> locked = Prefs.sp(this).getStringSet("locked", java.util.Collections.emptySet());
-        PackageManager lpm = getPackageManager();
         for (String pkg : new ArrayList<>(locked)) {
-            String l = pkg;
-            try { l = String.valueOf(lpm.getApplicationLabel(lpm.getApplicationInfo(pkg, 0))); }
-            catch (PackageManager.NameNotFoundException ignored) { }
-            String appLabel = l;
+            String appLabel = Tiles.name(this, pkg);
             row("🔒  " + appLabel, "Locked. Press OK to unlock (needs PIN)", () -> checkPin("PIN", () -> {
                 java.util.Set<String> s = new java.util.HashSet<>(Prefs.sp(this).getStringSet("locked", java.util.Collections.emptySet()));
                 s.remove(pkg);
@@ -686,12 +722,8 @@ public class SettingsActivity extends Activity {
         List<String> hidden = new ArrayList<>(Prefs.userHidden(this));
         Collections.sort(hidden);
         if (hidden.isEmpty()) info("No hidden apps. Long-press an app on the home screen to hide it.");
-        PackageManager pm = getPackageManager();
         for (String pkg : hidden) {
-            String l = pkg;
-            try { l = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))); }
-            catch (PackageManager.NameNotFoundException ignored) { }
-            String appLabel = l;
+            String appLabel = Tiles.name(this, pkg);
             row(appLabel, "Hidden. Press OK to show it again", () -> {
                 Prefs.setHidden(this, pkg, false);
                 toast(appLabel + " is back");

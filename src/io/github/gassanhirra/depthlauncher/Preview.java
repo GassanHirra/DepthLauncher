@@ -161,11 +161,14 @@ final class Preview extends FrameLayout {
             if (r.isEmpty()) continue;
             ActivityInfo ai = r.get(0).activityInfo;
             Tile t = new Tile();
-            t.label = String.valueOf(r.get(0).loadLabel(pm));
+            t.label = Tiles.name(getContext(), pkg, r.get(0).loadLabel(pm));
             t.banner = ai.loadBanner(pm);
             if (t.banner == null) t.banner = ai.applicationInfo.loadBanner(pm);
             t.icon = r.get(0).loadIcon(pm);
             t.color = average(t.banner != null ? t.banner : t.icon);
+            if (Tiles.ICON.equals(Tiles.art(getContext(), pkg))) t.banner = null;
+            Drawable mine = Tiles.picture(getContext(), pkg, t.label, t.color);
+            if (mine != null) t.banner = mine;
             tiles.add(t);
         }
     }

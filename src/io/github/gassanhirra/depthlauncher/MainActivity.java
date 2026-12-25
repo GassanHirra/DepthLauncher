@@ -156,10 +156,11 @@ public class MainActivity extends Activity {
 
     static final class App {
         String pkg, label, inputId, caption;
+        KeepWatching.Show show; // set on a "Continue watching" tile
         Folders.Folder folder; // set on a folder's own tile
         ComponentName component;
         Drawable art, icon;
-        boolean isBanner;
+        boolean isBanner, own; // own: a picture you chose
         int color;
     }
 
@@ -172,7 +173,10 @@ public class MainActivity extends Activity {
     private final Map<TextView, String> pillBadges = new HashMap<>();
 
     private HomeScrollView scroll;
-    private LinearLayout content, dockRow, grid, recentBox, recentRowView, clockRow;
+    private LinearLayout content, dockRow, grid, watchBox, watchRow, recentBox, recentRowView, clockRow;
+    private final List<View> watchCards = new ArrayList<>();
+    private final List<GradientRing> watchRings = new ArrayList<>();
+    private String watchSig = "";
     private FrameLayout hero;
     private View glow, gridShade;
     private ImageView wallBack, wallFront;
@@ -271,6 +275,7 @@ public class MainActivity extends Activity {
         pf.addAction(Intent.ACTION_PACKAGE_CHANGED);
         pf.addDataScheme("package");
         registerReceiver(packages, pf);
+        registerReceiver(screenOn, new IntentFilter(Intent.ACTION_SCREEN_ON));
     }
 
     @Override
@@ -296,7 +301,7 @@ public class MainActivity extends Activity {
         attachMedia();
         // Installs/removals while another app was in front, and the Recent row's new entries.
         if (getPackageManager().getChangedPackages(packageSeq) != null) buildApps();
-        else buildRecent(true);
+        else { buildRecent(true); loadShows(); }
         View last = lastFocusedId == View.NO_ID ? null : findViewById(lastFocusedId);
         if (last == null && !dockCards.isEmpty()) last = dockCards.get(0);
         if (last != null) last.requestFocus();
@@ -311,6 +316,8 @@ public class MainActivity extends Activity {
         wakeSweep();
         startWallpaper();
         resetIdle();
+        resumedAt = SystemClock.uptimeMillis();
+        startSoon();
     }
 
     /** Right after boot Android focuses the first focusable view (a pill); start on the dock instead. */
@@ -335,6 +342,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(secondsTick);
         handler.removeCallbacks(idleSaver);
         handler.removeCallbacks(idleShowcase);
+        handler.removeCallbacks(startNow);
         wakeKey = 0;
         showcase = false;
         wake = null;
@@ -355,6 +363,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(packages);
+        unregisterReceiver(screenOn);
+        handler.removeCallbacks(startNow);
         super.onDestroy();
     }
 
@@ -371,13 +381,52 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         // Home has nowhere to go back to; Back from the rows below returns to the dock.
-        if (scroll.getScrollY() > 0 && !dockCards.isEmpty()) dockCards.get(0).requestFocus();
+        if (scroll.getScrollY() > 0 && !dockCards.isEmpty()) { dockCards.get(0).requestFocus(); return; }
+        // Twice on the dock: the screensaver. Not right after coming home, when you may still be leaving an app.
+        long now = SystemClock.uptimeMillis(), before = backAt;
+        backAt = now;
+        if (now - before > 600 || before - resumedAt < 1500 || !Prefs.bool(this, "backTwice", true)) return;
+        backAt = 0;
+        startScreensaver();
+    }
+
+    private long backAt, resumedAt;
+
+    // "Open an app when the TV starts": after a restart, or when the TV wakes up on the home screen.
+    private static long startUntil;
+    private final Runnable startNow = this::startNow;
+
+    private void startNow() {
+        startUntil = 0;
+        App a = allApps == null ? null : allApps.get(Prefs.str(this, "startApp", ""));
+        if (a != null && popup == null) openApp(a);
+    }
+
+    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (!Prefs.bool(MainActivity.this, "startWake", false)) return;
+            startUntil = SystemClock.elapsedRealtime() + 4000;
+            if (tickRegistered) startSoon();
+        }
+    };
+
+    private void startSoon() {
+        handler.removeCallbacks(startNow);
+        if (Prefs.str(this, "startApp", "").isEmpty()) return;
+        int boots = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        if (boots != Prefs.integer(this, "bootSeen", 0)) {
+            Prefs.sp(this).edit().putInt("bootSeen", boots).apply();
+            if (SystemClock.elapsedRealtime() < 5 * 60_000) startUntil = SystemClock.elapsedRealtime() + 30_000;
+        }
+        if (SystemClock.elapsedRealtime() < startUntil) handler.postDelayed(startNow, 1200); // any button press cancels it
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (face != null) face.shimmer.rest();
         resetIdle();
+        startUntil = 0;
+        handler.removeCallbacks(startNow);
         // The press that brings the screen back does nothing else, and neither does letting go of it.
         if (showcase && e.getAction() == KeyEvent.ACTION_DOWN) { showcase(false); wakeKey = e.getKeyCode(); }
         if (wakeKey == e.getKeyCode()) {
@@ -540,7 +589,19 @@ public class MainActivity extends Activity {
         // Narrower beside a centred clock.
         hero.addView(buildNowCard(), lp(dp(face != null ? 200 : 380), -2, Gravity.TOP | Gravity.END, 0, dp(92), dp(48), 0));
 
-        // Recent row (apps you opened from here, and what you watched), then all apps.
+        // Continue watching (filled by loadShows), the Recent row (apps you opened, and what you watched), then all apps.
+        watchBox = new LinearLayout(this);
+        watchBox.setOrientation(LinearLayout.VERTICAL);
+        watchBox.setClipChildren(false);
+        watchBox.setClipToPadding(false);
+        watchBox.setVisibility(View.GONE);
+        watchBox.addView(sectionLabel("CONTINUE WATCHING"), llp(-2, -2, 0, dp(8), 0, dp(18)));
+        watchRow = new LinearLayout(this);
+        watchRow.setClipChildren(false);
+        watchRow.setClipToPadding(false);
+        watchBox.addView(watchRow, llp(-1, -2, 0, 0, 0, dp(30)));
+        content.addView(watchBox, llp(-1, -2, dp(68), 0, dp(68), 0));
+
         recentBox = new LinearLayout(this);
         recentBox.setOrientation(LinearLayout.VERTICAL);
         recentBox.setClipChildren(false);
@@ -813,7 +874,7 @@ public class MainActivity extends Activity {
             if (hidden.contains(ai.packageName) || byPkg.containsKey(ai.packageName)) continue;
             App a = new App();
             a.pkg = ai.packageName;
-            a.label = String.valueOf(ri.loadLabel(pm));
+            a.label = Tiles.name(this, a.pkg, ri.loadLabel(pm));
             a.component = new ComponentName(ai.packageName, ai.name);
             Drawable banner = ai.loadBanner(pm);
             if (banner == null) banner = ai.applicationInfo.loadBanner(pm);
@@ -821,6 +882,14 @@ public class MainActivity extends Activity {
             a.icon = ri.loadIcon(pm);
             a.art = banner != null ? banner : a.icon;
             a.color = sampleColor(a.pkg, a.art);
+            if (Tiles.ICON.equals(Tiles.art(this, a.pkg))) { a.isBanner = false; a.art = a.icon; }
+            Drawable mine = Tiles.picture(this, a.pkg, a.label, a.color);
+            if (mine != null) {
+                a.isBanner = true;
+                a.art = mine;
+                a.color = sampleColor(Tiles.version(this, a.pkg), mine);
+            }
+            a.own = mine != null;
             byPkg.put(a.pkg, a);
         }
         return byPkg;
@@ -867,6 +936,7 @@ public class MainActivity extends Activity {
         lastFocusedId = keepFocus;
         rings.clear();
         recentRings.clear();
+        rings.addAll(watchRings);
         dockCards.clear();
         gridCards.clear();
 
@@ -900,6 +970,7 @@ public class MainActivity extends Activity {
 
         buildRecent(false);
         applyRowState();
+        loadShows();
 
         if (!dock.isEmpty()) { title.setText(dock.get(0).label); setGlow(dock.get(0).color); }
         if (focusPkg != null) {
@@ -976,10 +1047,67 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Read the shows again in the background; the row is rebuilt only if they changed. */
+    private void loadShows() {
+        BG.execute(() -> {
+            List<KeepWatching.Show> l = KeepWatching.load(this, cols);
+            handler.post(() -> { if (!isDestroyed()) buildWatch(l); });
+        });
+    }
+
+    private void buildWatch(List<KeepWatching.Show> shows) {
+        if (allApps == null) return;
+        List<App> items = new ArrayList<>();
+        StringBuilder sig = new StringBuilder();
+        for (KeepWatching.Show s : shows) {
+            App base = allApps.get(s.pkg);
+            if (base == null) continue;
+            App a = copy(base);
+            a.show = s;
+            a.caption = s.title + (s.detail.isEmpty() ? "" : "  ·  " + s.detail);
+            items.add(a);
+            sig.append('|').append(s.pkg).append(a.label).append(a.caption).append(s.art).append(Math.round(s.progress * 100)).append(s.open.toUri(0));
+        }
+        if (sig.toString().equals(watchSig)) return;
+        watchSig = sig.toString();
+        View cur = getCurrentFocus();
+        int at = watchCards.indexOf(cur);
+        watchRow.removeAllViews();
+        watchCards.clear();
+        rings.removeAll(watchRings);
+        watchRings.clear();
+        for (int i = 0; i < items.size(); i++) watchRow.addView(tile(items.get(i), 4), cell(i));
+        padRow(watchRow, items.size() % cols);
+        watchBox.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
+        watchBox.setAlpha(rowsShown || animOff ? 1f : 0f);
+        watchBox.setTranslationY(0);
+        wireFocus();
+        if (at < 0) return;
+        if (!watchCards.isEmpty()) watchCards.get(Math.min(at, watchCards.size() - 1)).requestFocus();
+        else if (!dockCards.isEmpty()) dockCards.get(0).requestFocus();
+    }
+
+    private static final java.util.concurrent.ExecutorService PICS = java.util.concurrent.Executors.newFixedThreadPool(2);
+
+    private void showPicture(ImageView img, KeepWatching.Show s) {
+        Bitmap had = KeepWatching.ready(s.art);
+        if (had != null) { setShowPicture(img, had); return; }
+        PICS.execute(() -> {
+            Bitmap b = KeepWatching.picture(this, s.art);
+            if (b != null) handler.post(() -> setShowPicture(img, b));
+        });
+    }
+
+    private static void setShowPicture(ImageView img, Bitmap b) {
+        img.setPadding(0, 0, 0, 0);
+        img.setScaleType(b.getWidth() > b.getHeight() * 1.2f ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER); // tall posters stay whole
+        img.setImageBitmap(b);
+    }
+
     private static App copy(App b) {
         App a = new App();
         a.pkg = b.pkg; a.label = b.label; a.component = b.component; a.art = b.art; a.icon = b.icon;
-        a.isBanner = b.isBanner; a.color = b.color;
+        a.isBanner = b.isBanner; a.own = b.own; a.color = b.color;
         return a;
     }
 
@@ -1150,7 +1278,7 @@ public class MainActivity extends Activity {
         e.requestFocus();
     }
 
-    /** section: 0 = dock, 1 = recent, 3 = in an open folder, 2 = all apps. A 16:9 card; the name shows under it while focused. */
+    /** section: 0 = dock, 1 = recent, 3 = in an open folder, 4 = continue watching, 2 = all apps. A 16:9 card; the name shows under it while focused. */
     private View tile(App app, int section) {
         boolean inDock = section == 0;
         boolean listRow = inDock && "list".equals(layout);
@@ -1169,7 +1297,7 @@ public class MainActivity extends Activity {
 
         // Tile style: rounded (default), circle, poster (dock only) or glass. List rows stay rounded.
         String style = listRow ? "rounded" : tileStyle;
-        if ("poster".equals(style) && !inDock) style = "rounded";
+        if ("poster".equals(style) && !inDock || section == 4 && !"glass".equals(style)) style = "rounded";
         boolean circle = "circle".equals(style), poster = "poster".equals(style), glass = "glass".equals(style);
         FrameLayout card = new AspectFrame(this, circle ? 1f : poster ? 1.5f : 9f / 16f);
         card.setId(View.generateViewId());
@@ -1193,7 +1321,7 @@ public class MainActivity extends Activity {
         card.setBackground(bg);
 
         ImageView img = new ImageView(this);
-        img.setImageDrawable(circle && app.icon != null ? app.icon : app.art);
+        img.setImageDrawable(circle && app.icon != null && !app.own ? app.icon : app.art);
         if (circle) {
             img.setScaleType(ImageView.ScaleType.FIT_CENTER);
             card.addView(img, new FrameLayout.LayoutParams(-1, -1));
@@ -1227,6 +1355,22 @@ public class MainActivity extends Activity {
             card.addView(name, lp(-1, -2, Gravity.BOTTOM, dp(6), 0, dp(6), dp(8)));
         }
 
+        if (app.show != null) {
+            showPicture(img, app.show);
+            ImageView from = new ImageView(this); // whose show it is
+            from.setImageDrawable(app.icon);
+            card.addView(from, lp(dp(22), dp(22), Gravity.TOP | Gravity.START, dp(7), dp(7), 0, 0));
+            if (app.show.progress >= 0.01f) {
+                LinearLayout line = new LinearLayout(this);
+                line.setBackgroundColor(0x80000000);
+                View done = new View(this);
+                done.setBackgroundColor(0xFFFFFFFF);
+                line.addView(done, new LinearLayout.LayoutParams(0, -1, app.show.progress));
+                line.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - app.show.progress));
+                card.addView(line, lp(-1, dp(4), Gravity.BOTTOM, 0, 0, 0, 0));
+            }
+        }
+
         if (glass) {
             // Glass: a permanent glossy reflection and a fine light edge.
             View gloss = new View(this);
@@ -1247,6 +1391,7 @@ public class MainActivity extends Activity {
             if (wallColours) gring.setStops(Prefs.gradientFor(Frost.palette[0], Frost.palette[1]));
             rings.add(gring);
             if (section == 1) recentRings.add(gring);
+            if (section == 4) watchRings.add(gring);
             shine.setBackground(gring);
         } else {
             GradientDrawable ring = new GradientDrawable();
@@ -1315,7 +1460,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        (inDock ? dockCards : section == 1 ? recentCards : section == 3 ? folderCards : gridCards).add(card);
+        (inDock ? dockCards : section == 1 ? recentCards : section == 4 ? watchCards : section == 3 ? folderCards : gridCards).add(card);
         return box;
     }
 
@@ -1342,6 +1487,7 @@ public class MainActivity extends Activity {
     /** Views below the dock: the Recent block, the "ALL APPS" label and each grid row. */
     private List<View> belowRows() {
         List<View> out = new ArrayList<>();
+        if (watchBox.getVisibility() == View.VISIBLE) out.add(watchBox);
         if (recentBox.getVisibility() == View.VISIBLE) out.add(recentBox);
         if (appsLabel.getVisibility() == View.VISIBLE) out.add(appsLabel);
         for (int i = 0; i < grid.getChildCount(); i++) out.add(grid.getChildAt(i));
@@ -1511,6 +1657,11 @@ public class MainActivity extends Activity {
     }
 
     private void openApp(App app) {
+        if (app.show != null) {
+            recordLaunch(this, app.pkg);
+            if (!launch(new Intent(app.show.open))) openPackage(app.pkg); // the app no longer knows that link
+            return;
+        }
         if (app.inputId != null) { switchInput(app.inputId); return; }
         Runnable go = () -> {
             recordLaunch(this, app.pkg);
@@ -1529,6 +1680,7 @@ public class MainActivity extends Activity {
         List<List<View>> rows = new ArrayList<>();
         if ("list".equals(layout)) { for (View d : dockCards) rows.add(Collections.singletonList(d)); }
         else if (!dockCards.isEmpty()) rows.add(dockCards);
+        if (!watchCards.isEmpty()) rows.add(watchCards);
         if (!recentCards.isEmpty()) rows.add(recentCards);
         for (int s = 0; s < gridCards.size(); s += cols) rows.add(gridCards.subList(s, Math.min(gridCards.size(), s + cols)));
 
@@ -1581,7 +1733,7 @@ public class MainActivity extends Activity {
         for (View v = row; v != null && v != content; v = (View) v.getParent()) y += v.getTop();
         int screenH = getResources().getDisplayMetrics().heightPixels;
         // First row below the dock: slide the dock band up to the top edge; later rows centre on screen.
-        boolean firstBelowDock = !"list".equals(layout) && (recentBox.getVisibility() == View.VISIBLE ? row == recentRowView
+        boolean firstBelowDock = !"list".equals(layout) && (watchBox.getVisibility() == View.VISIBLE ? row == watchRow : recentBox.getVisibility() == View.VISIBLE ? row == recentRowView
                 : grid.getChildCount() > 0 && row == grid.getChildAt(0));
         View band = (View) dockRow.getParent();
         int target = firstBelowDock
@@ -1631,6 +1783,16 @@ public class MainActivity extends Activity {
         View anchor = section == 3 ? folderTile : tile; // the menu closes the folder, so it opens at the folder's tile
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
+        if (app.show != null) {
+            labels.add("Open");
+            actions.add(() -> openApp(app));
+            labels.add("Open " + app.label);
+            actions.add(() -> { recordLaunch(this, app.pkg); openPackage(app.pkg); });
+            labels.add("Don't show " + app.label + " here");
+            actions.add(() -> { KeepWatching.leaveOut(this, app.pkg, true); rev = Prefs.rev(this); loadShows(); toast("Bring it back in Settings › Apps"); });
+            showMenu(anchor, labels, actions, null, dp(250), null);
+            return;
+        }
         int pos = dockApps.indexOf(app.pkg);
         if (section == 0) {
             boolean vertical = "list".equals(layout);
@@ -1654,6 +1816,8 @@ public class MainActivity extends Activity {
             }
             labels.add("Move to folder…");
             actions.add(() -> folderMenu(anchor, app));
+            labels.add("Name and picture…");
+            actions.add(() -> lookMenu(anchor, app));
             boolean locked = isLocked(app.pkg);
             labels.add(locked ? "Remove PIN lock" : "Lock with PIN");
             actions.add(() -> toggleLock(app, !locked));
@@ -1669,8 +1833,100 @@ public class MainActivity extends Activity {
             }
             labels.add("App info");
             actions.add(() -> launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg))));
+            if (Tiles.removable(this, app.pkg)) {
+                labels.add("Uninstall");
+                Runnable go = () -> { // Android asks you to confirm
+                    if (!launch(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg)))) toast("This TV can't uninstall apps from here");
+                };
+                actions.add(() -> { if (locked) askPin("Enter PIN to uninstall " + app.label, go); else go.run(); });
+            }
         }
         showMenu(anchor, labels, actions, null, dp(220), null);
+    }
+
+    /** Your own name and picture for an app. */
+    private void lookMenu(View anchor, App app) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        String now = Tiles.art(this, app.pkg);
+        labels.add("Rename…");
+        actions.add(() -> nameDialog("Name", app.label, s -> { Tiles.rename(this, app.pkg, s); applyAppChanges(app.pkg); }));
+        if (Tiles.renamed(this, app.pkg)) {
+            labels.add("Original name");
+            actions.add(() -> { Tiles.rename(this, app.pkg, null); applyAppChanges(app.pkg); });
+        }
+        labels.add("Use a photo…");
+        actions.add(() -> pickPhoto(app.pkg));
+        if (!Tiles.TEXT.equals(now)) { labels.add("Show its name instead"); actions.add(() -> setArt(app.pkg, Tiles.TEXT)); }
+        if (!Tiles.ICON.equals(now)) { labels.add("Show its icon"); actions.add(() -> setArt(app.pkg, Tiles.ICON)); }
+        if (!now.isEmpty()) { labels.add("Original picture"); actions.add(() -> setArt(app.pkg, null)); }
+        showMenu(anchor, labels, actions, null, dp(230), null);
+    }
+
+    private void setArt(String pkg, String kind) {
+        Tiles.setArt(this, pkg, kind);
+        applyAppChanges(pkg);
+    }
+
+    private static final int ASK_PHOTOS = 1;
+    private static String photoFor; // the app a photo is being picked for, while Android asks for permission
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        String pkg = photoFor;
+        photoFor = null;
+        if (code != ASK_PHOTOS || pkg == null || results.length == 0) return;
+        if (canReadPhotos(this)) pickPhoto(pkg); else toast("DepthLauncher can't see your photos without that permission");
+    }
+
+    /** A page of the photos on this TV to pick from. */
+    private void pickPhoto(String pkg) {
+        if (!canReadPhotos(this)) { photoFor = pkg; requestPermissions(new String[]{PHOTOS}, ASK_PHOTOS); return; }
+        List<String> photos = myPhotos(this);
+        if (photos.isEmpty()) { toast("No photos on this TV yet. Put some in Pictures or Download first"); return; }
+        android.widget.GridView g = new android.widget.GridView(this);
+        g.setNumColumns(5);
+        g.setHorizontalSpacing(dp(12));
+        g.setVerticalSpacing(dp(12));
+        g.setPadding(dp(24), dp(16), dp(24), dp(24));
+        g.setClipToPadding(false);
+        g.setDrawSelectorOnTop(true);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setStroke(dp(3), Color.WHITE);
+        g.setSelector(ring);
+        g.setAdapter(new android.widget.BaseAdapter() {
+            @Override public int getCount() { return photos.size(); }
+            @Override public Object getItem(int i) { return photos.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View old, android.view.ViewGroup parent) {
+                ImageView v = old != null ? (ImageView) old : new ImageView(MainActivity.this);
+                String src = photos.get(i);
+                v.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(84)));
+                v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                v.setBackgroundColor(0x22FFFFFF);
+                v.setImageDrawable(null);
+                v.setTag(src);
+                PICS.execute(() -> {
+                    if (!src.equals(v.getTag())) return; // scrolled past
+                    Bitmap b = decode(MainActivity.this, src, 320);
+                    handler.post(() -> { if (src.equals(v.getTag())) v.setImageBitmap(b); });
+                });
+                return v;
+            }
+        });
+        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Pick a photo").setView(g)
+                .setNegativeButton("Cancel", null).create();
+        g.setOnItemClickListener((p, v, i, id) -> {
+            d.dismiss();
+            PICS.execute(() -> {
+                boolean ok = Tiles.savePhoto(this, pkg, photos.get(i));
+                handler.post(() -> { if (ok) setArt(pkg, Tiles.PHOTO); else toast("Couldn't open that photo"); });
+            });
+        });
+        d.show();
+        if (d.getWindow() != null) d.getWindow().setLayout(dp(780), dp(440));
+        g.requestFocus();
     }
 
     private void moveInDock(String pkg, int delta) {

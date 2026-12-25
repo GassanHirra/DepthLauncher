@@ -46,7 +46,7 @@ final class PhoneMedia {
         Set<String> hidden = new HashSet<>(Prefs.userHidden(c));
         hidden.add(c.getPackageName());
         List<ResolveInfo> found = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0);
-        Collections.sort(found, (x, y) -> String.valueOf(x.loadLabel(pm)).compareToIgnoreCase(String.valueOf(y.loadLabel(pm))));
+        Collections.sort(found, (x, y) -> Tiles.name(c, x.activityInfo.packageName, x.loadLabel(pm)).compareToIgnoreCase(Tiles.name(c, y.activityInfo.packageName, y.loadLabel(pm))));
         Map<String, ResolveInfo> byPkg = new LinkedHashMap<>(), out = new LinkedHashMap<>();
         for (ResolveInfo r : found) if (!hidden.contains(r.activityInfo.packageName)) byPkg.putIfAbsent(r.activityInfo.packageName, r);
         for (String p : Prefs.dock(c)) if (byPkg.containsKey(p)) out.put(p, byPkg.remove(p));
@@ -57,7 +57,7 @@ final class PhoneMedia {
     static JSONArray list(Context c) throws JSONException {
         JSONArray a = new JSONArray();
         for (Map.Entry<String, ResolveInfo> e : apps(c).entrySet())
-            a.put(new JSONObject().put("id", e.getKey()).put("name", String.valueOf(e.getValue().loadLabel(c.getPackageManager())))
+            a.put(new JSONObject().put("id", e.getKey()).put("name", Tiles.name(c, e.getKey(), e.getValue().loadLabel(c.getPackageManager())))
                     .put("locked", locked(c, e.getKey())));
         return a;
     }
@@ -68,12 +68,16 @@ final class PhoneMedia {
     static byte[] picture(Context c, String pkg) {
         ResolveInfo r = apps(c).get(pkg);
         if (r == null) return null;
-        byte[] had = PICS.get(pkg);
+        String version = Tiles.version(c, pkg);
+        byte[] had = PICS.get(version);
         if (had != null) return had;
         PackageManager pm = c.getPackageManager();
         ActivityInfo ai = r.activityInfo;
         Drawable d = ai.loadBanner(pm);
         if (d == null) d = ai.applicationInfo.loadBanner(pm);
+        if (Tiles.ICON.equals(Tiles.art(c, pkg))) d = null;
+        Drawable mine = Tiles.picture(c, pkg, Tiles.name(c, pkg), 0xFF4A5568);
+        if (mine != null) d = mine;
         boolean banner = d != null;
         if (!banner) d = r.loadIcon(pm);
         Bitmap b = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
@@ -82,7 +86,7 @@ final class PhoneMedia {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         b.compress(Bitmap.CompressFormat.PNG, 100, o);
         b.recycle();
-        PICS.put(pkg, o.toByteArray());
+        PICS.put(version, o.toByteArray());
         return o.toByteArray();
     }
 
@@ -94,7 +98,7 @@ final class PhoneMedia {
     static String open(Context c, String pkg) {
         ResolveInfo r = apps(c).get(pkg);
         if (r == null) return "That app isn't on the TV any more";
-        String name = String.valueOf(r.loadLabel(c.getPackageManager()));
+        String name = Tiles.name(c, pkg, r.loadLabel(c.getPackageManager()));
         if (locked(c, pkg)) return name + " is locked. Open it on the TV with your PIN.";
         return start(c, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
                 .setComponent(new ComponentName(pkg, r.activityInfo.name))

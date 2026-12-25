@@ -76,7 +76,7 @@ final class LanSync {
     /** Not synced: caches, per-TV state and things that change by themselves. */
     static boolean localOnly(String k) {
         switch (k) {
-            case "rev": case "wallIndex": case "watched": case "recent": case "sleepAt":
+            case "rev": case "wallIndex": case "watched": case "recent": case "sleepAt": case "bootSeen":
             case "wxTemp": case "wxCode": case "wxTime": case "wxTempUnit": case "wxDaily":
             case "artList": case "artSeen": case "artTime": case "artPage": case "artEnd":
             case "whList": case "whKey": case "whTime": case "syncOn":

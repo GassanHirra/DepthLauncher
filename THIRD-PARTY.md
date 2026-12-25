@@ -15,3 +15,4 @@ Used only for the features that need them:
 - [Art Institute of Chicago](https://api.artic.edu/docs/): paintings, if you pick "Classical art"
 - [4kwallpapers.com](https://4kwallpapers.com/) through the unofficial API at wp.luc.wtf: photos, if you pick "Online wallpapers". The photos belong to their owners
 - GitHub: when you press "Check for updates"
+- Picture addresses given by your video apps: for the "Continue watching" row, if you allow it
