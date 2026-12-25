@@ -51,7 +51,7 @@ final class KeepWatching {
         String pkg, title, detail, art;
         Intent open;
         float progress; // 0..1
-        long when;
+        long when, weight; // when you last watched it, and how high its app ranks it; 0 if the app doesn't say
     }
 
     /** One list an app shares. */
@@ -137,7 +137,7 @@ final class KeepWatching {
         }
         // Take turns, so one app with a long list doesn't push out the others.
         List<Show> out = new ArrayList<>();
-        for (List<Show> l : byApp.values()) Collections.sort(l, (x, y) -> Long.compare(y.when, x.when)); // stable: lists without times keep their order
+        for (List<Show> l : byApp.values()) Collections.sort(l, (x, y) -> x.when != y.when ? Long.compare(y.when, x.when) : Long.compare(y.weight, x.weight)); // otherwise as listed
         for (int i = 0, had = -1; out.size() < max && had != out.size(); i++) {
             had = out.size();
             for (List<Show> l : byApp.values()) if (i < l.size() && out.size() < max) out.add(l.get(i));
@@ -159,6 +159,7 @@ final class KeepWatching {
         long at = number(q, TvContract.PreviewPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS), all = number(q, TvContract.PreviewPrograms.COLUMN_DURATION_MILLIS);
         w.progress = all > 0 ? Math.max(0f, Math.min(1f, at / (float) all)) : 0f;
         w.when = number(q, TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS);
+        w.weight = number(q, TvContract.PreviewPrograms.COLUMN_WEIGHT);
         return w;
     }
 
