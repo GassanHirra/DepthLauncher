@@ -1,12 +1,26 @@
 # DepthLauncher
 
-A calm home screen for Google TV and Android TV. The large clock stands *behind* the subject of your wallpaper: a mountain, a person or a flower covers part of the digits.
+A calm home screen for Google TV and Android TV. The large clock stands *behind* the subject of your wallpaper: a castle, a mountain or a bowl of fruit covers part of the digits.
+
+![The clock moves behind a castle](docs/depth/effect.gif)
+
+It works with photos and with paintings:
+
+| | |
+|---|---|
+| ![Lighthouse](docs/depth/lighthouse.jpg) | ![Snowy red mountains at sunrise](docs/depth/flatirons.jpg) |
+| ![Painting of a lioness](docs/depth/lioness.jpg) | ![Painting of a stack of wheat](docs/depth/wheat.jpg) |
+| ![Painting of a bowl of fruit](docs/depth/fruit.jpg) | ![Castle](docs/depth/castle.jpg) |
+
+<sub>Drawn on a computer with the app's own model and clock rules. Pictures by Diliff, Gordon Leggett, Tyler Cipriani, Pierre Andrieu, Claude Monet and Juan de Zurbarán: see [the credits](WALLPAPER-CREDITS.md#pictures-on-the-github-page).</sub>
+
+And the whole home screen, on a TV:
 
 ![Home screen](docs/home.png)
 
-<sub>Photo: Stromboli by Carsten Steger, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [WALLPAPER-CREDITS.md](WALLPAPER-CREDITS.md).</sub>
+<sub>Photo: Stromboli by Carsten Steger, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).</sub>
 
-The TV works out the depth effect itself, once per photo. No photo leaves the TV.
+The TV works out the depth effect itself, once per photo. No photo leaves the TV. Not every photo suits it: those where the time would be hard to read keep a plain clock.
 
 ## Features
 
