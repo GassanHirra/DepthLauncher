@@ -358,8 +358,11 @@ public class SettingsActivity extends Activity {
                             render();
                             if (v.equals("only")) showPhoto(false);
                         }));
-                info("Photos that suit the effect are saved as they come up. With \"Only\", more are looked for in the background; "
-                        + "hold OK on Next wallpaper to remove one.");
+                int all = Depth.all(this, Prefs.str(this, "wallSource", "builtin")).size();
+                row("View these photos", all + (all == 1 ? " photo" : " photos") + (all > saved ? "  ·  " + (all - saved) + " excluded" : "")
+                                + "  ·  see each one with the effect, exclude or remove it",
+                        () -> startActivityForResult(new android.content.Intent(this, DepthPhotos.class), 71));
+                info("Photos that suit the effect are saved as they come up. With \"Only\", more are looked for in the background.");
             }
             info("The centred clock is always digital, without seconds. New photos take a few seconds to get the effect.");
         }
@@ -868,6 +871,13 @@ public class SettingsActivity extends Activity {
                 if (added) fetchOnline();
             });
         }).start();
+    }
+
+    /** Back from the depth effect photos: the one in the preview may be excluded or gone. */
+    @Override
+    protected void onActivityResult(int code, int result, android.content.Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code == 71 && result == RESULT_OK && Depth.only(this)) showPhoto(false);
     }
 
     /** Put a photo in the preview, and make it the one the home screen shows. {@code next}: move on by one. */

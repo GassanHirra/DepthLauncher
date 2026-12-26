@@ -2942,7 +2942,7 @@ public class MainActivity extends Activity {
             int good = 0;
             for (int i = 0; i < next.size() && src == null && good < enough; i++) {
                 if (!Depth.known(this, next.get(i))) src = next.get(i);
-                else if (i > 0 && !next.get(i).equals(next.get(0)) && (!depthPick || Depth.suits(this, next.get(i)))) good++;
+                else if (i > 0 && !next.get(i).equals(next.get(0)) && (!depthPick || Depth.usable(this, next.get(i)))) good++;
             }
             String on = next.get(0);
             android.util.Log.i("depthlauncher", "depth: on screen " + on.substring(on.lastIndexOf('/') + 1) + (!Depth.known(this, on) ? " (not analysed)" : Depth.suits(this, on) ? " (suits)" : " (no effect)")
@@ -3001,12 +3001,12 @@ public class MainActivity extends Activity {
      */
     private int nextWithDepth(int from) {
         int n = wallpapers.size(), some = 0;
-        for (int i = 0; i < n && some < 3; i++) if (!Depth.known(this, wallpapers.get(i)) || Depth.suits(this, wallpapers.get(i))) some++;
+        for (int i = 0; i < n && some < 3; i++) if (!Depth.known(this, wallpapers.get(i)) || Depth.usable(this, wallpapers.get(i))) some++;
         if (some < 3) return from;
         for (int i = 0; i < n; i++) {
             int k = (from + i) % n;
             String s = wallpapers.get(k);
-            if (s.equals(shownSrc) || (Depth.known(this, s) && !Depth.suits(this, s))) continue;
+            if (s.equals(shownSrc) || (Depth.known(this, s) && !Depth.usable(this, s))) continue;
             // Passed-over paintings count as shown, so new ones are fetched in their place.
             if (artOrder()) for (int j = 0; j < i; j++) {
                 String p = wallpapers.get((from + j) % n);

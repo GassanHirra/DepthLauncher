@@ -20,7 +20,7 @@ The TV works out the depth effect itself, once per photo. No photo leaves the TV
 
 **Wallpapers**
 - Built-in nature photos, your own photos, public domain paintings, or online wallpapers
-- Can keep to photos that suit the depth effect
+- Can keep to photos that suit the depth effect, and shows them all with the effect so you can exclude or remove any
 
 **Everyday**
 - Your phone as a remote: scan the QR code, nothing to install on the phone

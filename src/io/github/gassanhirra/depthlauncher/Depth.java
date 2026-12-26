@@ -85,7 +85,10 @@ final class Depth {
     static boolean known(Context c, String src) { long n = verdict(c, src).length(); return n > 0 && n != 3; } // 3: "try"
 
     /** Has it been analysed, and does the effect suit it? */
-    static boolean suits(Context c, String src) { return mask(c, src).exists() && known(c, src); }
+    static boolean suits(Context c, String src) { return mask(c, src).exists() && known(c, src) && !note(c, src, ".gone").exists(); }
+
+    /** Does the effect suit it, and have you not excluded it? */
+    static boolean usable(Context c, String src) { return suits(c, src) && !excluded(c, src); }
 
     static void write(Context c, String src, String text) throws java.io.IOException {
         Files.write(verdict(c, src).toPath(), text.getBytes(StandardCharsets.UTF_8));
@@ -162,8 +165,35 @@ final class Depth {
         return f;
     }
 
-    /** Every photo the effect suits: built-in ones, your own (if {@code feed} uses them) and the saved downloads. */
+    /** What you decided about a photo; a download and its saved copy share it. */
+    private static File note(Context c, String src, String what) {
+        String name;
+        if (isSaved(c, src)) name = new File(src).getName().replace(".img", "");
+        else if (src.startsWith("file:")) name = keptName(new File(src.substring(5)));
+        else name = Integer.toHexString(src.hashCode()) + "_" + src.replaceAll("[^A-Za-z0-9]+", "_");
+        return new File(keepDir(c), name + what);
+    }
+
+    private static String keptName(File download) { return download.getParentFile().getName() + "_" + download.getName().replace(".img", ""); }
+
+    /** Did you leave this photo out? It stays among the saved ones. */
+    static boolean excluded(Context c, String src) { return note(c, src, ".skip").exists(); }
+
+    static boolean exclude(Context c, String src, boolean out) {
+        File f = note(c, src, ".skip");
+        try { return out ? f.createNewFile() || f.exists() : f.delete() || !f.exists(); }
+        catch (java.io.IOException e) { return false; }
+    }
+
+    /** The photos to use: all of them but the excluded ones. */
     static List<String> saved(Context c, String feed) {
+        List<String> out = all(c, feed);
+        out.removeIf(s -> excluded(c, s));
+        return out;
+    }
+
+    /** Every photo the effect suits: built-in ones, your own (if {@code feed} uses them) and the saved downloads. */
+    static List<String> all(Context c, String feed) {
         List<String> out = new ArrayList<>();
         for (String s : MainActivity.wallpaperList(c, "builtin")) if (suits(c, s)) out.add(s);
         if ("mine".equals(feed) || "both".equals(feed))
@@ -179,7 +209,7 @@ final class Depth {
     static synchronized boolean keep(Context c, String src, String caption) {
         if (!src.startsWith("file:") || isSaved(c, src) || !suits(c, src)) return false;
         File from = new File(src.substring(5));
-        String name = from.getParentFile().getName() + "_" + from.getName().replace(".img", "");
+        String name = keptName(from);
         File d = keepDir(c), to = new File(d, name + ".img"), tmp = new File(d, name + ".tmp");
         if (to.exists() || new File(d, name + ".gone").exists()) return false;
         StandardCopyOption over = StandardCopyOption.REPLACE_EXISTING;
@@ -206,11 +236,10 @@ final class Depth {
     /** Remove a photo from the ones that suit the effect, for good. */
     static void drop(Context c, String src) {
         try {
-            if (isSaved(c, src)) {
-                File f = new File(src.substring(5));
-                erase(f);
-                new File(f.getPath().replace(".img", ".gone")).createNewFile();
-            } else {
+            note(c, src, ".gone").createNewFile();
+            note(c, src, ".skip").delete();
+            if (isSaved(c, src)) erase(new File(src.substring(5)));
+            else {
                 mask(c, src).delete();
                 write(c, src, "no");
             }
